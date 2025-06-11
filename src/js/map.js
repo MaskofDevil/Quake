@@ -36,6 +36,18 @@ let url = 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_month.g
 let label_text = 'Earthquakes of Past 30 days'
 let date1, date2, min, max
 
+// Fallback to remove loading screen after 10 seconds
+setTimeout(() => {
+    if (!isFullyLoaded) {
+        const overlay = document.querySelector('.overlay')
+        if (overlay) {
+            overlay.parentNode.removeChild(overlay)
+            console.log('Loading screen removed by timeout fallback')
+            isFullyLoaded = true
+        }
+    }
+}, 10000)
+
 // Initialize mapbox popup
 const popup = new mapboxgl.Popup({
     closeButton: false,
@@ -206,6 +218,18 @@ function removeEarthquakes() {
     }
 }
 
+// Add error handling for map
+map.on('error', (e) => {
+    console.error('Map error:', e)
+    // Remove loading screen on error
+    const overlay = document.querySelector('.overlay')
+    if (overlay && !isFullyLoaded) {
+        overlay.parentNode.removeChild(overlay)
+        console.log('Loading screen removed due to map error')
+        isFullyLoaded = true
+    }
+})
+
 // Load tilesets(tectonic plates, Global Seismic Network, Orogens & Volcanoes) on map load
 map.on('load', () => {
 
@@ -303,6 +327,18 @@ map.on('load', () => {
 
     // Add earthquakes
     addEarthquakes(url, true)
+    
+    // Remove loading screen after basic map is loaded (fallback)
+    setTimeout(() => {
+        if (!isFullyLoaded) {
+            const overlay = document.querySelector('.overlay')
+            if (overlay) {
+                overlay.parentNode.removeChild(overlay)
+                console.log('Loading screen removed after basic map load')
+                isFullyLoaded = true
+            }
+        }
+    }, 3000)
 })
 
 // Toggle tilesets on/off in map idle state
@@ -310,6 +346,7 @@ map.on('idle', () => {
 
     // Check if all tilesets are loaded or not
     if (!map.getLayer('Tectonic Plates') || !map.getLayer('Orogens') || !map.getLayer('Global Seismic Network') || !map.getLayer('Volcanoes')) {
+        console.log('Waiting for layers to load...')
         return
     }
 

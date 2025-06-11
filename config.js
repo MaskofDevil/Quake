@@ -1,0 +1,2 @@
+const TOKEN = 'YOUR_NEW_MAPBOX_TOKEN_HERE'
+export default TOKEN
