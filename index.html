@@ -3,118 +3,164 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://api.mapbox.com; style-src 'self' 'unsafe-inline' https://api.mapbox.com https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://api.mapbox.com; worker-src blob:; connect-src 'self' https://api.mapbox.com https://events.mapbox.com https://earthquake.usgs.gov https://www.seismicportal.eu https://geofon.gfz-potsdam.de https://raw.githubusercontent.com http://localhost:* http://127.0.0.1:*;">
     <link href="./src/assets/favicon.ico" rel="icon">
-    <title>Quake</title>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.29.1/moment.min.js"></script>
-    <script src="https://api.mapbox.com/mapbox-gl-js/v2.7.0/mapbox-gl.js"></script>
-    <link href="https://api.mapbox.com/mapbox-gl-js/v2.7.0/mapbox-gl.css" rel="stylesheet" />
+    <title>Quake — Global 3D Earthquake Visualizer &amp; Cascade ETAS Forecast</title>
+    <script src="https://api.mapbox.com/mapbox-gl-js/v2.15.0/mapbox-gl.js"></script>
+    <link href="https://api.mapbox.com/mapbox-gl-js/v2.15.0/mapbox-gl.css" rel="stylesheet" />
     <script src="https://api.mapbox.com/mapbox-gl-js/plugins/mapbox-gl-geocoder/v5.0.0/mapbox-gl-geocoder.min.js"></script>
     <link rel="stylesheet" href="https://api.mapbox.com/mapbox-gl-js/plugins/mapbox-gl-geocoder/v5.0.0/mapbox-gl-geocoder.css" type="text/css">
     <link rel="stylesheet" href="./src/css/style.css">
 </head>
 
 <body>
-    <div class="overlay">
+    <div class="overlay" aria-label="Loading 3D globe">
         <img src="./src/assets/loading.gif" alt="Loading...">
     </div>
-    <nav id="menu">
-        <svg id="toggle-menu" class="active" width="20" height="20" viewBox="0 0 18 20" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
-            <path d="M16.37 10.8L8.99 16.54L1.62 10.81L0 12.07L9 19.07L18 12.07L16.37 10.8ZM9 0L0 7L1.63 8.27L9 14L16.36 8.27L18 7L9 0ZM9 11.47L3.26 7L9 2.53L14.74 7L9 11.47Z" fill="currentColor" />
-        </svg>
-        <div id="full-menu" class="inactive">
-            <h4>Latest Earthquakes</h4>
-            <div class="carousel" data-carousel>
-                <button class="carousel-button prev" data-carousel-button="prev">
-                    <svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 0 24 24" width="24px" fill="#fff">
-                        <path d="M0 0h24v24H0z" fill="none" />
-                        <path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z" />
-                    </svg>
-                </button>
-                <button class="carousel-button next" data-carousel-button="next">
-                    <svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 0 24 24" width="24px" fill="#fff">
-                        <path d="M0 0h24v24H0z" fill="none" />
-                        <path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z" />
-                    </svg>
-                </button>
-                <ul data-slides>
-                    <li class="slide" data-active> </li>
-                    <li class="slide"></li>
-                    <li class="slide"></li>
-                </ul>
+
+    <div id="status-banner" class="status-banner hidden" role="status" aria-live="polite"></div>
+
+    <!-- Floating Top Toolbar (Responsive across Desktop, iPad, Android, Foldables) -->
+    <header class="top-toolbar" aria-label="Quick controls">
+        <button type="button" id="drawer-toggle-desktop" class="pill-btn icon-pill" aria-label="Toggle side panel" aria-expanded="true" title="Toggle Panel">
+            ☰
+        </button>
+
+        <div class="pill-group" role="group" aria-label="Timeframe">
+            <button type="button" class="pill-btn" data-period="day">24h</button>
+            <button type="button" class="pill-btn" data-period="week">7d</button>
+            <button type="button" class="pill-btn pill-active" data-period="month">30d</button>
+        </div>
+
+        <div class="pill-group camera-group" role="group" aria-label="Quick focus">
+            <button type="button" class="pill-btn" data-camera="world" title="Global View">World</button>
+            <button type="button" class="pill-btn" data-camera="india" title="Focus India (keeps global data active)">India</button>
+            <button type="button" class="pill-btn hide-sm" data-camera="pacific" title="Ring of Fire">Pacific</button>
+        </div>
+
+        <button type="button" id="projection-toggle" class="pill-btn pill-active" title="Switch 3D Globe / 2D Flat Map">3D Globe</button>
+        <button type="button" id="theme-toggle" class="pill-btn" aria-pressed="false" title="Switch Light / Dark Mode">☾ Dark</button>
+    </header>
+
+    <!-- Responsive Side Drawer (PC/iPad) / Expandable Bottom Sheet (Mobile/Foldables) -->
+    <aside id="app-drawer" class="app-drawer is-open" aria-label="Earthquake explorer and forecast">
+        <!-- Mobile Bottom-Sheet Handle -->
+        <button type="button" id="sheet-handle" class="sheet-handle" aria-label="Expand or collapse panel">
+            <span class="handle-bar"></span>
+            <span id="sheet-summary" class="sheet-summary">Loading global earthquakes...</span>
+        </button>
+
+        <!-- Compact Live Stats Strip -->
+        <div class="hud-strip">
+            <div class="hud-item">
+                <span id="hud-total" class="hud-val">—</span>
+                <span class="hud-lbl">Global</span>
             </div>
-            <div class="partition"></div>
-            <h4>Custom Features</h4>
-            <section>
+            <div class="hud-item">
+                <span id="hud-india" class="hud-val">—</span>
+                <span class="hud-lbl">India Region</span>
+            </div>
+            <div class="hud-item">
+                <span id="hud-peak" class="hud-val">—</span>
+                <span class="hud-lbl">Peak Mag</span>
+            </div>
+        </div>
+        <div id="hud-agencies" class="hud-subline">Unified USGS + EMSC + GFZ</div>
+
+        <!-- Unified 3-Tab Navigation (No separate India tab!) -->
+        <div class="drawer-tabs" role="tablist">
+            <button type="button" class="tab-btn tab-active" data-tab-btn="feed" role="tab" aria-selected="true">Live Feed</button>
+            <button type="button" class="tab-btn" data-tab-btn="explore" role="tab" aria-selected="false">Layers &amp; Filter</button>
+            <button type="button" class="tab-btn" data-tab-btn="forecast" role="tab" aria-selected="false">Forecast</button>
+        </div>
+
+        <div class="drawer-scroll">
+            <!-- TAB 1: LIVE UNIFIED FEED -->
+            <section class="tab-panel" data-tab-panel="feed" role="tabpanel">
+                <div class="feed-controls">
+                    <input type="search" id="feed-search" placeholder="Search place, India, USGS, EMSC..." aria-label="Search earthquakes">
+                    <select id="feed-sort" aria-label="Sort earthquakes">
+                        <option value="time">Newest</option>
+                        <option value="mag">Largest</option>
+                    </select>
+                </div>
+                <div id="feed-list" class="feed-list"></div>
             </section>
-            <form>
-                <div id="showing-label">
-                    <p></p>
+
+            <!-- TAB 2: MAP LAYERS & CUSTOM FILTER -->
+            <section class="tab-panel hidden" data-tab-panel="explore" role="tabpanel">
+                <div class="panel-card">
+                    <div class="card-title">Map Layers</div>
+                    <div id="layers-section" class="layers-grid"></div>
                 </div>
-                <div class="circle-by-mag">
-                    Magnitude:
-                    <div id="mag-2">
-                        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" xmlns="http://www.w3.org/2000/svg">
-                            <circle cx="5" cy="5" r="5" fill="#FC1D1D" />
-                        </svg>
-                        <p>&lt; 2</p>
-                    </div>
-                    <div id="mag-4">
-                        <svg width="8" height="8" viewBox="0 0 8 8" fill="none" xmlns="http://www.w3.org/2000/svg">
-                            <circle cx="4" cy="4" r="4" fill="#FC691D" />
-                        </svg>
-                        <p>&gt; 2 & &lt;= 4</p>
-                    </div>
-                    <div id="mag-6">
-                        <svg width="6" height="6" viewBox="0 0 6 6" fill="none" xmlns="http://www.w3.org/2000/svg">
-                            <circle cx="3" cy="3" r="3" fill="#FCA31D" />
-                        </svg>
-                        <p>&gt; 6</p>
-                    </div>
-                    <div id="mag-unknown">
-                        <svg width="6" height="6" viewBox="0 0 6 6" fill="none" xmlns="http://www.w3.org/2000/svg">
-                            <circle cx="3" cy="3" r="3" fill="black" />
-                        </svg>
-                        <p>unknown</p>
-                    </div>
+
+                <div class="panel-card">
+                    <div class="card-title">Custom Date &amp; Magnitude Query</div>
+                    <form id="quake-filter-form" class="filter-form" novalidate>
+                        <div class="form-row-2">
+                            <label>
+                                <span>Start Date</span>
+                                <input id="start-date" name="start" type="date">
+                            </label>
+                            <label>
+                                <span>End Date</span>
+                                <input id="end-date" name="end" type="date">
+                            </label>
+                        </div>
+                        <div class="form-row-2">
+                            <label>
+                                <span>Min Mag</span>
+                                <input id="min-mag" name="min" type="number" placeholder="e.g. 2.5" step="0.1" min="-2" max="10">
+                            </label>
+                            <label>
+                                <span>Max Mag</span>
+                                <input id="max-mag" name="max" type="number" placeholder="e.g. 9.0" step="0.1" min="-2" max="10">
+                            </label>
+                        </div>
+                        <div class="form-actions">
+                            <button id="submit" type="submit" class="primary-action-btn">Apply Filter</button>
+                            <button id="export-csv-btn" type="button" class="secondary-action-btn">Export CSV ↓</button>
+                        </div>
+                        <div id="form-feedback" class="form-feedback" role="alert"></div>
+                    </form>
                 </div>
-                <div class="duration">
-                    <input id="start-date" name="start" type="date">
-                    to
-                    <input id="end-date" name="end" type="date">
+
+                <div class="panel-card info-card">
+                    <div class="card-title">Data Sources (Always Global + India)</div>
+                    <p class="small-copy">
+                        Global seismicity from USGS is automatically merged and deduplicated with regional EMSC SeismicPortal &amp; GFZ GEOFON feeds over India (5°N–38°N, 67°E–98°E).
+                        <a href="https://riseq.seismo.gov.in/riseq/earthquake/recent_earthquake" target="_blank" rel="noopener noreferrer">Official NCS India Portal ↗</a>
+                    </p>
                 </div>
-                <div class="magnitude">Magnitude -
-                    <input id="min-mag" name="min" type="number" placeholder="min" step="any">
-                    to
-                    <input id="max-mag" name="max" type="number" placeholder="max" step="any">
-                    <button id="submit" type="submit">
-                        <svg xmlns="http://www.w3.org/2000/svg" height="18px" viewBox="0 0 24 24" width="18px" fill="#fff">
-                            <path d="M0 0h24v24H0z" fill="none" />
-                            <path d="M9 16.2L4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2z" />
-                        </svg>
-                    </button>
-                </div>
-            </form>
+            </section>
+
+            <!-- TAB 3: PLAIN-ENGLISH CASCADE ETAS FORECAST -->
+            <section class="tab-panel hidden" data-tab-panel="forecast" role="tabpanel">
+                <label class="etas-toggle-bar">
+                    <input type="checkbox" id="etas-quick-toggle">
+                    <span>Show ETAS Seismic Hazard Heatmap on Globe</span>
+                </label>
+                <div id="forecast-content" class="forecast-content"></div>
+            </section>
         </div>
-        <div id="theme-toggle" class="inactive">
-            <svg xmlns="http://www.w3.org/2000/svg" enable-background="new 0 0 24 24" height="20px" viewBox="0 0 24 24" width="20px" fill="currentColor">
-                <rect fill="none" height="24" width="24" />
-                <path d="M12,3c-4.97,0-9,4.03-9,9s4.03,9,9,9s9-4.03,9-9c0-0.46-0.04-0.92-0.1-1.36c-0.98,1.37-2.58,2.26-4.4,2.26 c-2.98,0-5.4-2.42-5.4-5.4c0-1.81,0.89-3.42,2.26-4.4C12.92,3.04,12.46,3,12,3L12,3z" />
-            </svg>
-        </div>
-        <div id="close" class="inactive">
-            <svg xmlns="http://www.w3.org/2000/svg" height="20px" viewBox="0 0 24 24" width="20px" fill="currentColor">
-                <path d="M0 0h24v24H0V0z" fill="none" />
-                <path d="M14.59 8L12 10.59 9.41 8 8 9.41 10.59 12 8 14.59 9.41 16 12 13.41 14.59 16 16 14.59 13.41 12 16 9.41 14.59 8zM12 2C6.47 2 2 6.47 2 12s4.47 10 10 10 10-4.47 10-10S17.53 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z" />
-            </svg>
-        </div>
-    </nav>
-    <div id="info">
-        <a href="https://github.com/MaskofDevil" target="_blank">&copy;MaskofDevil</a>
+    </aside>
+
+    <!-- Floating Compact Magnitude Legend -->
+    <div class="map-legend" aria-label="Magnitude legend">
+        <span class="legend-title">Mag</span>
+        <span class="legend-item"><i class="dot dot-sm"></i>&lt; 2.5</span>
+        <span class="legend-item"><i class="dot dot-md"></i>2.5–5</span>
+        <span class="legend-item"><i class="dot dot-lg"></i>5–6.5</span>
+        <span class="legend-item"><i class="dot dot-xl"></i>6.5+</span>
     </div>
+
+    <div id="info">
+        <a href="https://github.com/MaskofDevil" target="_blank" rel="noopener noreferrer">&copy;MaskofDevil</a>
+    </div>
+
     <div id="map"></div>
-    <script src="./src/js/map.js" type="module"></script>
+
     <script src="./src/js/script.js" type="module"></script>
 </body>
 
